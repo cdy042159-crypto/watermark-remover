@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="watermark-remover",
-        description="自动检测并去除图片中的半透明白色水印（默认右下角，可选位置或全图扫描）。",
+        description="自动检测并去除图片中的文字水印（支持半透明白、描边、深色、彩色文字；默认右下角，可选位置或全图扫描）。",
     )
     parser.add_argument("inputs", nargs="+", help="输入图片路径，支持多张")
     parser.add_argument(

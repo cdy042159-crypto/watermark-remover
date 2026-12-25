@@ -68,14 +68,54 @@ def _parse_position(form):
     return position
 
 
+def _parse_mask(mask_file, form):
+    """解析手动选区掩码上传（白色=需要修复）。
+
+    未传 mask 字段返回 None；字段以普通表单提交、缺少文件名或内容为空抛 ValueError，
+    避免把无效上传静默回退为自动检测。
+    """
+    if mask_file is None:
+        if "mask" in form:
+            raise ValueError("掩码字段 mask 必须以文件形式上传")
+        return None
+    if not mask_file.filename:
+        raise ValueError("掩码文件上传缺少文件名")
+    mask = io_utils.decode_mask_bytes(mask_file.read())
+    if not mask.any():
+        raise ValueError("掩码为空：请至少选中一处需要修复的区域")
+    return mask
+
+
+def _parse_target(form):
+    """解析自动检测目标：region 优先于 position。"""
+    return _parse_region(form), _parse_position(form)
+
+
+def _check_mask_shape(mask, image_shape):
+    """手动掩码尺寸必须与上传图片一致。"""
+    if mask is None or mask.shape == image_shape[:2]:
+        return mask
+    raise ValueError(
+        f"掩码尺寸 {mask.shape[1]}x{mask.shape[0]} 与图片尺寸 {image_shape[1]}x{image_shape[0]} 不一致"
+    )
+
+
 def _remove_and_respond(uploaded, holder: InpainterHolder):
-    """解析上传图片与区域参数，执行去水印并返回图片字节流。"""
+    """解析上传图片与区域/掩码参数，执行去水印并返回图片字节流。"""
     try:
         image = io_utils.decode_image_bytes(uploaded.read())
-        region = _parse_region(request.form)
-        position = _parse_position(request.form)
+        custom_mask = _check_mask_shape(
+            _parse_mask(request.files.get("mask"), request.form), image.shape
+        )
+        if custom_mask is not None:
+            # 手动掩码优先于自动检测：存在 mask 时忽略 region/position，不再校验其取值
+            region, position = None, None
+        else:
+            region, position = _parse_target(request.form)
         inpainter = holder.get()
-        result, mask = pipeline.remove_watermark(image, inpainter, region=region, position=position)
+        result, mask = pipeline.remove_watermark(
+            image, inpainter, region=region, position=position, custom_mask=custom_mask
+        )
     except ValueError as exc:
         return _error(str(exc), 400)
     except Exception as exc:

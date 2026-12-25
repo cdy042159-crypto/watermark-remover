@@ -6,6 +6,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import config
+
 logger = logging.getLogger(__name__)
 
 _JPEG_SUFFIXES = (".jpg", ".jpeg")
@@ -31,6 +33,22 @@ def decode_image_bytes(data: bytes) -> np.ndarray:
         logger.error("图片解码失败: 数据不是支持的图片格式")
         raise ValueError("无法解码图片数据")
     return image
+
+
+def decode_mask_bytes(data: bytes) -> np.ndarray:
+    """把内存中的掩码图片字节解码为 0/255 二值掩码（白色=需要修复）。"""
+    if not data:
+        logger.error("掩码数据为空，无法解码")
+        raise ValueError("掩码数据为空")
+    try:
+        mask = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    except cv2.error as exc:
+        logger.error("掩码解码异常: %s", exc)
+        raise ValueError("无法解码掩码图片数据") from exc
+    if mask is None:
+        logger.error("掩码解码失败: 数据不是支持的图片格式")
+        raise ValueError("无法解码掩码图片数据")
+    return (mask > config.MASK_BINARY_THRESHOLD).astype(np.uint8) * 255
 
 
 def encode_image_bytes(image_bgr: np.ndarray, suffix: str = ".jpg", jpeg_quality: int = 95) -> bytes:
@@ -78,7 +96,7 @@ def read_mask_gray(path) -> np.ndarray:
     if mask is None:
         logger.error("掩码解码失败 %s: 文件为空或不是支持的图片格式", path)
         raise ValueError(f"无法解码掩码图片: {path}")
-    return (mask > 127).astype(np.uint8) * 255
+    return (mask > config.MASK_BINARY_THRESHOLD).astype(np.uint8) * 255
 
 
 def write_image(path, image_bgr: np.ndarray, jpeg_quality: int = 95) -> None:

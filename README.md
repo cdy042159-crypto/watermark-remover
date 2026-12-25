@@ -2,19 +2,21 @@
 界面：
 <img width="3840" height="1907" alt="image" src="https://github.com/user-attachments/assets/65ec73e2-d2e0-425d-89cd-84cd07ae3b06" />
 
-自动检测并去除图片中半透明白色文字水印（如「豆包AI生成」）的工具：默认聚焦右下角，也可选择其他角落或全图扫描，提供**命令行**和**网页版**两种用法。
+自动检测并去除图片中文字水印（如「豆包AI生成」）的工具：不再局限于半透明白色，深色、彩色、实心或描边文字均可自动识别；默认聚焦右下角，也可选择其他角落或全图扫描，网页版还支持手动框选/涂抹选区作为任意水印的兜底，提供**命令行**和**网页版**两种用法。
 
 核心思路：只在检测到水印笔画的像素上做局部修复，**其余像素与原图逐像素保持一致**，不重绘整张图片，不改变人物、构图与画质。
+
+配套文档：[DEPLOY.md](DEPLOY.md)（从 0 部署与运维）、[ARCHITECTURE.md](ARCHITECTURE.md)（架构、算法流程与全部参数）、[DEVELOPMENT.md](DEVELOPMENT.md)（开发指南、测试与扩展约定）。
 
 ## 工作原理
 
 1. **水印检测**（`detect.py`）——先收集笔画候选，再按「文本行」结构定位整行水印
    - **搜索区域**：默认取图片右下角 60% 宽 × 25% 高的大区域（`config.DEFAULT_REGION_RATIO`），避免水印偏大时被搜索区截断；也可按水印位置改用左下/右上/左上预设（各自取对应角落 60% 宽 × 25% 高），或 `anywhere` 全图扫描；
-   - **笔画候选**：中值滤波估计局部背景后提取两类笔画——深色底（布料等）上的亮色笔画（正差值 + 双阈值滞后连通），亮底（白纸等）上的灰色描边（绝对差 + 低饱和 + 高亮度，且仅当局部背景为亮色时启用）；
-   - **字形过滤**：按字号高度范围（相对图片短边）、长宽比、填充率筛出像单个字符的连通块，剔除大块高光与细碎噪点；
+   - **笔画候选**：把搜索区域转 Lab 并用中值滤波估计局部背景（窗口随图片短边缩放，下限 `MEDIAN_BG_KERNEL`，避免大字号污染背景估计），逐像素计算与局部背景的色差距离（亮度 + 色度综合）后双阈值滞后连通（`STROKE_SEED_DIFF` / `STROKE_WEAK_DIFF`），弱像素需与邻近强种子色差同向（`STROKE_ALIGN_WINDOW`），提取相对局部背景产生偏移的笔画，因此深色、彩色、实心、半透明文字都能命中；同时保留亮底灰描边检测（绝对差 + 低饱和 + 高亮度）；只用搜索区域外扩中值半径的 ROI 参与计算，结果与整图像素一致；
+   - **字形过滤**：按字号高度范围（相对图片短边）、长宽比、填充率筛出像单个字符的连通块，并校验色差方向一致性（`STROKE_COHERENCE_MIN`，文字笔画相对局部背景整体同向偏移）剔除自然明暗纹理与大块高光；
    - **成行聚类**：高度相近、垂直居中对齐、水平间距小的字块聚成候选文本行（至少 2 个字符，整体呈横向条状）；
    - **位置筛选**：角落模式下在候选行中选取最靠近锚定角落的一行作为水印所在行；全图扫描模式不过滤位置，所有候选文本行都参与修复；
-   - **沿行扩展 + 成掩码**：沿文本行方向接上同行孤立碎片（向右放宽以接住只剩描边的细碎字符，向左收紧避免蔓延进背景纹理）；只保留该行范围内的候选笔画，再膨胀 + 闭运算盖住抗锯齿边缘得到最终掩码（255 = 需要修复）。
+   - **沿行扩展 + 成掩码**：沿文本行方向接上同行孤立碎片（只使用色差方向一致的连通块；向右放宽以接住只剩描边的细碎字符，向左收紧避免蔓延进背景纹理；单侧扩展距离不超过行高的 `EXTEND_MAX_DISTANCE_RATIO` 倍，防止噪声背景连锁蔓延）；只保留该行范围内的候选笔画，再膨胀 + 闭运算盖住抗锯齿边缘得到最终掩码（255 = 需要修复）。
 2. **局部修复**（`inpaint.py`）
    - 默认后端 **LaMa ONNX**：以 512×512 窗口裁切推理，仅把掩码内的像素替换为模型补全结果；
    - 回退后端 **OpenCV Telea**：模型不可用时的传统修复方案，仅作兜底。
@@ -32,7 +34,7 @@ cd watermark-remover
 
 # 2) 安装依赖
 pip install -r requirements.txt
-# 可选：安装为命令（安装后可直接用 watermark-remover 命令）
+# 可选：安装为命令（安装后可直接用 watermark-remover / watermark-remover-web 命令）
 pip install -e .
 ```
 
@@ -48,14 +50,14 @@ python -m watermark_remover.web              # 启动后自动打开 http://127.
 python -m watermark_remover.web --port 8080 --no-open   # 自定义端口/不自动打开浏览器
 ```
 
-页面支持：点击选择 / 拖拽 / Ctrl+V 粘贴图片 → 自动上传到后端处理 → 并排展示原图与结果 → 一键下载。
+页面支持：点击选择 / 拖拽 / Ctrl+V 粘贴图片 → 自动上传到后端处理 → 并排展示原图与结果 → 一键下载。自动检测不理想时，点原图下方的「手动选区」可在原图上框选或涂抹任意区域（笔刷大小可调，支持撤销/清空），点「去除所选」按上传的选区精确修复，适合彩色 logo、贴纸、艺术字等非文字水印。
 
 网页版接口：
 
 - `GET /`：单页前端
-- `POST /api/remove`：`multipart/form-data` 上传字段 `image`（必填），可选字段 `position`（`bottom-right`（默认）/ `bottom-left` / `top-right` / `top-left` / `anywhere`（全图扫描））与 `region`（`x0,y0,x1,y1`，与 `position` 同时给出时以 `region` 为准；非法 `position` 一律返回 400）；成功时直接返回处理后的图片字节流（PNG 输入返回 PNG，其余返回 JPEG），响应头 `X-Mask-Pixels` 表示修复的像素数；失败返回 JSON `{"error": "..."}`
+- `POST /api/remove`：`multipart/form-data` 上传字段 `image`（必填），可选字段 `mask`（与图片同尺寸的掩码图片，白色 = 需要修复，给出时跳过自动检测并忽略 `region`/`position`；空掩码、尺寸不符、非法图片、普通文本字段或空文件名均返回 400）、`position`（`bottom-right`（默认）/ `bottom-left` / `top-right` / `top-left` / `anywhere`（全图扫描））与 `region`（`x0,y0,x1,y1`，与 `position` 同时给出时以 `region` 为准；非法 `position` 一律返回 400）；优先级 `mask > region > position`；成功时直接返回处理后的图片字节流（PNG 输入返回 PNG，其余返回 JPEG），响应头 `X-Mask-Pixels` 表示修复的像素数（未检测到水印时返回原图且为 `0`，网页端会以警告提示更换水印位置/全图扫描/手动选区）；失败返回 JSON `{"error": "..."}`（非法参数/图片返回 400，超过 30MB 返回 413，其它异常返回 500）
 
-服务启动参数：`--host`、`--port`、`--backend`、`--model`、`--no-download`、`--no-open`、`-v`。
+服务启动参数：`--host`、`--port`、`--backend`、`--model`、`--no-download`、`--no-open`、`-v`、`--version`。
 
 ### 命令行
 
@@ -91,6 +93,9 @@ python -m watermark_remover photo.jpg --position anywhere
 | `--quality N` | JPEG 输出质量，默认 95 |
 | `--save-mask PATH` | 保存本次使用的掩码 PNG |
 | `-v, --verbose` | 输出调试日志 |
+| `--version` | 显示版本号并退出 |
+
+退出码：`0` 全部成功；`1` 初始化失败或存在处理失败的图片；`2` `--mask` 与 `--save-mask` 同时指定。
 
 ## 模型下载与缓存
 
@@ -102,8 +107,8 @@ python -m watermark_remover photo.jpg --position anywhere
 ## 使用建议
 
 - **水印不在右下角**：用 `--position` 选对应角落（水印位置不固定时用 `--position anywhere` 全图扫描）；网页版在「高级选项 → 水印位置」中选择；也可用 `--region` / `--region-ratio` 精确框选（区域内按右下角锚定，仍需呈成行文字才会被自动定位）；
-- **个别笔画仍未被覆盖**：用 `--rect x0,y0,x1,y1` 把漏掉的部分整块并入掩码，或用 `--save-mask` 查看检测到的掩码后再调整；
-- **水印不是白色半透明文字**（例如彩色 logo、实心色块、超大字号）：用 `--mask` 手绘掩码或 `--rect` 直接框选；
+- **个别笔画仍未被覆盖**：用 `--rect x0,y0,x1,y1` 把漏掉的部分整块并入掩码，或用 `--save-mask` 查看检测到的掩码后再调整；网页版可开启「手动选区」框选/涂抹漏掉的部分后点「去除所选」；
+- **自动检测仍不适用时**（例如彩色 logo、贴纸、艺术字、超大字号或无法成行的文字）：网页版用「手动选区」框选/涂抹后点「去除所选」，命令行用 `--mask` 手绘掩码或 `--rect` 直接框选；
 - **模型输入固定 512×512**：掩码范围超过 512 时自动按窗口分块覆盖；图片小于 512 时会先反射填充再裁回。
 
 ## 项目结构
@@ -124,14 +129,16 @@ watermark_remover/
 │       ├── app.py        # Flask 应用与 /api/remove 接口
 │       ├── __main__.py   # python -m watermark_remover.web 启动入口
 │       └── static\
-│           └── index.html # 单页前端（上传/拖拽/粘贴/对比/下载）
+│           └── index.html # 单页前端（上传/拖拽/粘贴/对比/下载/手动选区/空掩码警告）
 ├── tests\
-│   ├── test_detect.py    # 检测与命令行流水线单元测试
-│   └── test_web.py       # 网页接口测试（Flask test_client）
+│   ├── test_detect.py    # 检测、掩码合并与 OpenCV 修复测试（22 项）
+│   └── test_web.py       # 网页接口测试（Flask test_client，18 项）
 ├── requirements.txt
 ├── pyproject.toml
 ├── README.md
 ├── DEPLOY.md             # 从 0 到 1 部署文档
+├── ARCHITECTURE.md       # 架构说明（算法流程、参数总表、接口约定）
+├── DEVELOPMENT.md        # 开发指南（环境、开发约定、测试与扩展 Checklist）
 └── LICENSE               # MIT 开源协议
 ```
 
@@ -142,10 +149,12 @@ cd watermark-remover
 python -m unittest discover -s tests -v
 ```
 
+共 40 项（`test_detect.py` 22 项 + `test_web.py` 18 项），不依赖 LaMa 模型与网络。测试约定、开发规范与扩展步骤见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
 ## 已知限制
 
-- 自动检测针对「半透明白色/描边文字」型水印，且要求水印以至少约 2 个字符的水平文本行出现、字高约占图片短边的 1.5%~6.5%（超出范围可调 `config.GLYPH_HEIGHT_MIN_RATIO` / `MAX_RATIO`）；单个字、实心、彩色或大尺寸 logo 建议使用 `--mask` / `--rect`；
-- 全图扫描（`--position anywhere`）会把整张图中所有「半透明白色成行文字」都当作水印修复；若照片本身带有白色文字、招牌或字幕，可能被一并去除，已知水印位置时优先选对应角落或 `--region`；
+- 自动检测支持半透明白色、灰色描边、深色、彩色、实心等任意颜色的文字水印，但要求水印以至少约 2 个字符的水平文本行出现、字高约占图片短边的 1.5%~6.5%（超出范围可调 `config.GLYPH_HEIGHT_MIN_RATIO` / `MAX_RATIO`）；与背景色差过小、与复杂纹理粘连（毛绒织物、褶皱等）导致字形无法拆分、单个字、logo、贴纸、艺术字等建议用网页版「手动选区」或命令行 `--mask` / `--rect`；
+- 全图扫描（`--position anywhere`）会把整张图中所有「成行文字」都当作水印修复；若照片本身带有文字、招牌或字幕，可能被一并去除，已知水印位置时优先选对应角落或 `--region`；
 - LaMa 在 CPU 上单次推理约数秒，仅处理掩码所在窗口；
 - 掩码覆盖面积越大，补全结果越依赖模型想象，建议让掩码尽量贴合水印笔画。
 

@@ -15,6 +15,7 @@
     --accent: #b388ff;
     --result: #34e08a;
     --danger: #ff7a8f;
+    --warn: #ffd166;
     --border: rgba(34, 224, 255, 0.22);
     --radius: 16px;
     --shadow: 0 0 24px rgba(34, 224, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -87,6 +88,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     body::after { animation: none; transform: translateY(28vh); opacity: 0.5; }
+    .tool-btn.attn { animation: none; }
   }
   header, main { position: relative; z-index: 1; }
   header {
@@ -220,6 +222,7 @@
     margin-top: 18px; font-size: 14px; color: #a9bdd8;
   }
   .status.error { color: var(--danger); justify-content: flex-start; }
+  .status.warn { color: var(--warn); }
   .spinner {
     width: 16px; height: 16px; border-radius: 50%;
     border: 2px solid rgba(34, 224, 255, 0.2);
@@ -317,6 +320,79 @@
     box-shadow: 0 0 16px rgba(34, 224, 255, 0.12);
   }
   .btn:focus-visible { outline: 2px solid rgba(34, 224, 255, 0.7); outline-offset: 2px; }
+  .img-wrap .select-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .manual-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .manual-tools {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .tool-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    color: #cfe3ff;
+    background: rgba(18, 26, 45, 0.6);
+    border: 1px solid rgba(179, 196, 224, 0.28);
+    transition: border-color 0.15s, color 0.15s, background 0.15s, box-shadow 0.15s;
+  }
+  .tool-btn:hover {
+    border-color: rgba(34, 224, 255, 0.55);
+    color: var(--primary);
+  }
+  .tool-btn.active {
+    border-color: rgba(34, 224, 255, 0.7);
+    color: var(--primary);
+    background: rgba(34, 224, 255, 0.12);
+    box-shadow: 0 0 10px rgba(34, 224, 255, 0.18);
+  }
+  .tool-btn.attn {
+    border-color: rgba(255, 209, 102, 0.75);
+    color: var(--warn);
+    box-shadow: 0 0 10px rgba(255, 209, 102, 0.25);
+    animation: attn-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes attn-pulse {
+    0%, 100% { box-shadow: 0 0 6px rgba(255, 209, 102, 0.18); }
+    50% { box-shadow: 0 0 16px rgba(255, 209, 102, 0.55); }
+  }
+  .tool-btn.apply {
+    color: #04121d;
+    font-weight: 600;
+    background: linear-gradient(135deg, #00b8d4, #22e0ff);
+    border-color: rgba(34, 224, 255, 0.65);
+  }
+  .tool-btn.apply:hover {
+    color: #04121d;
+    box-shadow: 0 0 16px rgba(34, 224, 255, 0.45);
+  }
+  .brush-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .brush-size input[type="range"] {
+    width: 84px;
+    accent-color: var(--primary);
+  }
   @media (max-width: 720px) {
     .compare { grid-template-columns: 1fr; }
     header h1 { font-size: 23px; }
@@ -326,7 +402,7 @@
 <body>
 <header>
   <h1>去水印工具</h1>
-  <p>自动检测图片中的半透明白色水印（默认右下角，可选其他位置或全图扫描），仅修复水印笔画区域，其余像素保持原样</p>
+  <p>自动检测图片中的文字水印（半透明白、描边、深色、彩色等；默认右下角，可选位置或全图扫描），也可在原图上手动框选/涂抹任意水印区域，仅修复选中像素</p>
 </header>
 <main>
   <section id="dropZone" class="card" title="点击选择图片">
@@ -369,7 +445,23 @@
     <div class="compare">
       <div class="panel original card">
         <h2><span class="dot"></span>原图</h2>
-        <div class="img-wrap"><img id="originalImg" alt="原图预览"></div>
+        <div class="img-wrap">
+          <img id="originalImg" alt="原图预览">
+          <canvas id="selectCanvas" class="select-canvas hidden"></canvas>
+        </div>
+        <div class="manual-bar">
+          <button id="manualToggleBtn" class="tool-btn" type="button" title="在原图上手动框选或涂抹要移除的区域">手动选区</button>
+          <span id="manualTools" class="manual-tools hidden">
+            <button id="rectToolBtn" class="tool-btn active" type="button" title="拖拽画矩形框选区域">框选</button>
+            <button id="brushToolBtn" class="tool-btn" type="button" title="按住涂抹水印笔画">涂抹</button>
+            <label class="brush-size">笔刷
+              <input id="brushSizeInput" type="range" min="6" max="80" value="24">
+            </label>
+            <button id="undoBtn" class="tool-btn" type="button">撤销</button>
+            <button id="clearSelBtn" class="tool-btn" type="button">清空</button>
+            <button id="applyManualBtn" class="tool-btn apply" type="button">去除所选</button>
+          </span>
+        </div>
       </div>
       <div class="panel result card">
         <h2><span class="dot"></span>处理结果</h2>
@@ -403,10 +495,38 @@
 
   var originalUrl = null;
   var resultUrl = null;
+  var currentFile = null;
+  var requestSeq = 0;          // 请求序号：只接受最新一次处理请求的响应
 
-  function showStatus(message, isError, loading) {
-    statusBar.classList.remove("hidden", "error");
+  var SELECT_FILL = "rgba(34, 224, 255, 0.24)";
+  var SELECT_INK = "rgba(34, 224, 255, 0.55)";
+  var SELECT_STROKE = "rgba(34, 224, 255, 0.9)";
+  var MIN_RECT_NORM = 0.002;   // 归一化尺寸小于它的框选视为误触
+  var MIN_POINT_STEP = 0.002;  // 涂抹时相邻采样点的最小归一化间距
+  var DEFAULT_BRUSH_PX = 24;   // 笔刷直径（原图像素）
+
+  var canvas = document.getElementById("selectCanvas");
+  var canvasCtx = canvas.getContext("2d");
+  var manualToggleBtn = document.getElementById("manualToggleBtn");
+  var manualTools = document.getElementById("manualTools");
+  var rectToolBtn = document.getElementById("rectToolBtn");
+  var brushToolBtn = document.getElementById("brushToolBtn");
+  var brushSizeInput = document.getElementById("brushSizeInput");
+  var undoBtn = document.getElementById("undoBtn");
+  var clearSelBtn = document.getElementById("clearSelBtn");
+  var applyManualBtn = document.getElementById("applyManualBtn");
+
+  var shapes = [];
+  var activeShape = null;
+  var activePointerId = null;  // 正在绘制形状的指针，过滤多指/其他指针事件
+  var toolMode = "rect";
+  var manualMode = false;
+  var brushPx = DEFAULT_BRUSH_PX;
+
+  function showStatus(message, isError, loading, isWarn) {
+    statusBar.classList.remove("hidden", "error", "warn");
     if (isError) { statusBar.classList.add("error"); }
+    if (isWarn) { statusBar.classList.add("warn"); }
     spinner.classList.toggle("hidden", !loading);
     statusText.textContent = message;
   }
@@ -426,6 +546,250 @@
     return base + "_no_watermark" + ext;
   }
 
+  function canvasGeometry() {
+    var canvasRect = canvas.getBoundingClientRect();
+    var imgRect = originalImg.getBoundingClientRect();
+    var nw = originalImg.naturalWidth || 1;
+    var nh = originalImg.naturalHeight || 1;
+    var scale = Math.min(imgRect.width / nw, imgRect.height / nh);
+    var w = nw * scale;
+    var h = nh * scale;
+    return {
+      x: imgRect.left + (imgRect.width - w) / 2 - canvasRect.left,
+      y: imgRect.top + (imgRect.height - h) / 2 - canvasRect.top,
+      w: w,
+      h: h,
+      scale: scale
+    };
+  }
+
+  function eventToNorm(e, clamp) {
+    var geo = canvasGeometry();
+    if (geo.w <= 0 || geo.h <= 0) { return null; }
+    var canvasRect = canvas.getBoundingClientRect();
+    var nx = (e.clientX - canvasRect.left - geo.x) / geo.w;
+    var ny = (e.clientY - canvasRect.top - geo.y) / geo.h;
+    if (clamp) {
+      nx = Math.min(1, Math.max(0, nx));
+      ny = Math.min(1, Math.max(0, ny));
+    } else if (nx < 0 || nx > 1 || ny < 0 || ny > 1) {
+      return null;
+    }
+    return { x: nx, y: ny };
+  }
+
+  function drawStroke(ctx, shape, geo, color) {
+    var pts = shape.points;
+    var radius = Math.max(1, shape.size * geo.scale / 2);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = shape.size * geo.scale;
+    if (pts.length === 1) {
+      ctx.beginPath();
+      ctx.arc(geo.x + pts[0].x * geo.w, geo.y + pts[0].y * geo.h, radius, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      var px = geo.x + pts[i].x * geo.w;
+      var py = geo.y + pts[i].y * geo.h;
+      if (i === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
+    }
+    ctx.stroke();
+  }
+
+  function drawShape(ctx, shape, geo) {
+    if (shape.type === "rect") {
+      var x = geo.x + Math.min(shape.x0, shape.x1) * geo.w;
+      var y = geo.y + Math.min(shape.y0, shape.y1) * geo.h;
+      var w = Math.abs(shape.x1 - shape.x0) * geo.w;
+      var h = Math.abs(shape.y1 - shape.y0) * geo.h;
+      ctx.fillStyle = SELECT_FILL;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = SELECT_STROKE;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+      return;
+    }
+    drawStroke(ctx, shape, geo, SELECT_INK);
+  }
+
+  function redrawSelection() {
+    if (!manualMode) { return; }
+    var rect = canvas.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    var w = Math.max(1, Math.round(rect.width * dpr));
+    var h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    // 按 devicePixelRatio 放大 backing store 并缩放坐标系，保证 HiDPI 下选区清晰
+    canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvasCtx.clearRect(0, 0, rect.width, rect.height);
+    var geo = canvasGeometry();
+    for (var i = 0; i < shapes.length; i++) { drawShape(canvasCtx, shapes[i], geo); }
+    if (activeShape) { drawShape(canvasCtx, activeShape, geo); }
+  }
+
+  function updateToolButtons() {
+    rectToolBtn.classList.toggle("active", toolMode === "rect");
+    brushToolBtn.classList.toggle("active", toolMode === "brush");
+  }
+
+  function setManualMode(on) {
+    manualMode = on;
+    activeShape = null;
+    activePointerId = null;
+    canvas.classList.toggle("hidden", !on);
+    manualTools.classList.toggle("hidden", !on);
+    manualToggleBtn.classList.toggle("active", on);
+    manualToggleBtn.textContent = on ? "关闭手动选区" : "手动选区";
+    if (on) {
+      manualToggleBtn.classList.remove("attn");
+      updateToolButtons();
+      redrawSelection();
+    }
+  }
+
+  function onCanvasDown(e) {
+    if (!manualMode || activeShape || e.button !== 0) { return; }
+    var p = eventToNorm(e, false);
+    if (!p) { return; }
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    if (canvas.setPointerCapture) { canvas.setPointerCapture(e.pointerId); }
+    if (toolMode === "rect") {
+      activeShape = { type: "rect", x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    } else {
+      activeShape = { type: "stroke", size: brushPx, points: [p] };
+    }
+    redrawSelection();
+  }
+
+  function onCanvasMove(e) {
+    if (!activeShape || e.pointerId !== activePointerId) { return; }
+    var p = eventToNorm(e, true);
+    if (!p) { return; }
+    if (activeShape.type === "rect") {
+      activeShape.x1 = p.x;
+      activeShape.y1 = p.y;
+    } else {
+      var pts = activeShape.points;
+      var last = pts[pts.length - 1];
+      if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > MIN_POINT_STEP) {
+        pts.push(p);
+      }
+    }
+    redrawSelection();
+  }
+
+  function onCanvasUp(e) {
+    if (!activeShape || e.pointerId !== activePointerId) { return; }
+    var shape = activeShape;
+    activeShape = null;
+    activePointerId = null;
+    if (shape.type === "rect") {
+      var w = Math.abs(shape.x1 - shape.x0);
+      var h = Math.abs(shape.y1 - shape.y0);
+      if (w < MIN_RECT_NORM || h < MIN_RECT_NORM) {
+        redrawSelection();
+        return;
+      }
+    }
+    shapes.push(shape);
+    redrawSelection();
+  }
+
+  function onCanvasCancel(e) {
+    // 指针被系统取消时丢弃半成品形状，不当作完成提交
+    if (!activeShape || e.pointerId !== activePointerId) { return; }
+    activeShape = null;
+    activePointerId = null;
+    redrawSelection();
+  }
+
+  function renderMaskBlob() {
+    return new Promise(function (resolve) {
+      var w = originalImg.naturalWidth;
+      var h = originalImg.naturalHeight;
+      if (!w || !h) { resolve(null); return; }
+      var maskCanvas = document.createElement("canvas");
+      maskCanvas.width = w;
+      maskCanvas.height = h;
+      var ctx = maskCanvas.getContext("2d");
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#fff";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      shapes.forEach(function (shape) {
+        if (shape.type === "rect") {
+          ctx.fillRect(
+            Math.min(shape.x0, shape.x1) * w,
+            Math.min(shape.y0, shape.y1) * h,
+            Math.abs(shape.x1 - shape.x0) * w,
+            Math.abs(shape.y1 - shape.y0) * h
+          );
+          return;
+        }
+        var pts = shape.points;
+        if (pts.length === 1) {
+          ctx.beginPath();
+          ctx.arc(pts[0].x * w, pts[0].y * h, Math.max(1, shape.size / 2), 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+        ctx.lineWidth = shape.size;
+        ctx.beginPath();
+        for (var i = 0; i < pts.length; i++) {
+          if (i === 0) { ctx.moveTo(pts[i].x * w, pts[i].y * h); } else { ctx.lineTo(pts[i].x * w, pts[i].y * h); }
+        }
+        ctx.stroke();
+      });
+      maskCanvas.toBlob(function (blob) { resolve(blob); }, "image/png");
+    });
+  }
+
+  async function sendProcess(form, fileName) {
+    var seq = ++requestSeq;
+    try {
+      var resp = await fetch("/api/remove", { method: "POST", body: form });
+      if (!resp.ok) {
+        var message = "处理失败 (" + resp.status + ")";
+        try {
+          var data = await resp.json();
+          if (data && data.error) { message = data.error; }
+        } catch (e) { /* 忽略非 JSON 错误体 */ }
+        throw new Error(message);
+      }
+      var blob = await resp.blob();
+      if (seq !== requestSeq || !currentFile) { return; }
+      if (resultUrl) { URL.revokeObjectURL(resultUrl); }
+      resultUrl = URL.createObjectURL(blob);
+      resultImg.src = resultUrl;
+      downloadLink.href = resultUrl;
+      downloadLink.download = outputName(fileName, blob);
+      var maskPixels = resp.headers.get("X-Mask-Pixels");
+      resultArea.classList.remove("hidden");
+      redrawSelection();
+      if (maskPixels === "0") {
+        showStatus("未检测到水印（修复 0 像素）：请更换水印位置、选全图扫描，或开启“手动选区”框选/涂抹", false, false, true);
+        manualToggleBtn.classList.add("attn");
+      } else {
+        var info = maskPixels ? "处理完成，共修复 " + maskPixels + " 个像素" : "处理完成";
+        showStatus(info, false, false);
+      }
+    } catch (err) {
+      if (seq !== requestSeq) { return; }
+      showStatus(err.message || "网络异常，请确认后端服务已启动", true, false);
+    }
+  }
+
   async function processFile(file) {
     if (!file || !file.type.startsWith("image/")) {
       showStatus("请选择图片文件（JPG / PNG / WebP 等）", true, false);
@@ -437,6 +801,10 @@
       showStatus("请填写自定义区域 x0,y0,x1,y1，例如 1467,1208,1706,1261", true, false);
       return;
     }
+    currentFile = file;
+    shapes = [];
+    setManualMode(false);
+    manualToggleBtn.classList.remove("attn");
     revokeUrls();
     originalUrl = URL.createObjectURL(file);
     originalImg.src = originalUrl;
@@ -451,32 +819,34 @@
     } else {
       form.append("position", position);
     }
+    await sendProcess(form, file.name);
+  }
 
-    try {
-      var resp = await fetch("/api/remove", { method: "POST", body: form });
-      if (!resp.ok) {
-        var message = "处理失败 (" + resp.status + ")";
-        try {
-          var data = await resp.json();
-          if (data && data.error) { message = data.error; }
-        } catch (e) { /* 忽略非 JSON 错误体 */ }
-        throw new Error(message);
-      }
-      var blob = await resp.blob();
-      resultUrl = URL.createObjectURL(blob);
-      resultImg.src = resultUrl;
-      downloadLink.href = resultUrl;
-      downloadLink.download = outputName(file.name, blob);
-      var maskPixels = resp.headers.get("X-Mask-Pixels");
-      var info = maskPixels ? "处理完成，共修复 " + maskPixels + " 个像素" : "处理完成";
-      showStatus(info, false, false);
-      resultArea.classList.remove("hidden");
-    } catch (err) {
-      showStatus(err.message || "网络异常，请确认后端服务已启动", true, false);
+  async function applyManualSelection() {
+    if (!currentFile) { return; }
+    if (!shapes.length) {
+      showStatus("请先在原图上框选或涂抹需要去除的区域", true, false);
+      return;
     }
+    var file = currentFile;
+    var maskBlob = await renderMaskBlob();
+    if (file !== currentFile) { return; }
+    if (!maskBlob) {
+      showStatus("生成选区掩码失败，请重试", true, false);
+      return;
+    }
+    showStatus("正在按手动选区处理…（首次使用需加载模型，可能需要稍等）", false, true);
+    var form = new FormData();
+    form.append("image", file, file.name);
+    form.append("mask", maskBlob, "mask.png");
+    await sendProcess(form, file.name);
   }
 
   function resetAll() {
+    currentFile = null;
+    requestSeq++;  // 作废进行中的处理请求，避免旧响应回填到已重置的页面
+    shapes = [];
+    setManualMode(false);
     revokeUrls();
     fileInput.value = "";
     resultArea.classList.add("hidden");
@@ -513,6 +883,22 @@
   positionSelect.addEventListener("change", function () {
     regionLabel.classList.toggle("hidden", positionSelect.value !== "custom");
   });
+
+  canvas.addEventListener("pointerdown", onCanvasDown);
+  canvas.addEventListener("pointermove", onCanvasMove);
+  canvas.addEventListener("pointerup", onCanvasUp);
+  canvas.addEventListener("pointercancel", onCanvasCancel);
+  window.addEventListener("pointerup", onCanvasUp);
+  window.addEventListener("resize", redrawSelection);
+  manualToggleBtn.addEventListener("click", function () { setManualMode(!manualMode); });
+  rectToolBtn.addEventListener("click", function () { toolMode = "rect"; updateToolButtons(); });
+  brushToolBtn.addEventListener("click", function () { toolMode = "brush"; updateToolButtons(); });
+  brushSizeInput.addEventListener("input", function () {
+    brushPx = parseInt(brushSizeInput.value, 10) || DEFAULT_BRUSH_PX;
+  });
+  undoBtn.addEventListener("click", function () { shapes.pop(); redrawSelection(); });
+  clearSelBtn.addEventListener("click", function () { shapes = []; activeShape = null; activePointerId = null; redrawSelection(); });
+  applyManualBtn.addEventListener("click", applyManualSelection);
 
   resetBtn.addEventListener("click", resetAll);
 })();

@@ -31,6 +31,13 @@ class WebApiTest(unittest.TestCase):
             img[8:14, x : x + 5] = 220
         return io_utils.encode_image_bytes(img, ".png")
 
+    @staticmethod
+    def _mask_png_bytes(shape=(120, 160), rect=(20, 30, 60, 50)):
+        x0, y0, x1, y1 = rect
+        mask = np.zeros(shape, np.uint8)
+        mask[y0:y1, x0:x1] = 255
+        return io_utils.encode_image_bytes(mask, ".png")
+
     def _post_image(self, **form_fields):
         data = {"image": (io.BytesIO(self._fake_png_bytes()), "test.png")}
         data.update(form_fields)
@@ -90,6 +97,89 @@ class WebApiTest(unittest.TestCase):
         resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
         self.assertEqual(resp.status_code, 200)
         self.assertGreater(int(resp.headers["X-Mask-Pixels"]), 0)
+
+    def test_remove_with_manual_mask(self):
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(self._mask_png_bytes()), "mask.png"),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 200)
+        # 提供 mask 时跳过自动检测，只修复掩码区域 (60-20)×(50-30)=800 像素
+        self.assertEqual(resp.headers["X-Mask-Pixels"], str((60 - 20) * (50 - 30)))
+
+    def test_empty_mask_is_400(self):
+        empty = np.zeros((120, 160), np.uint8)
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(io_utils.encode_image_bytes(empty, ".png")), "mask.png"),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("掩码为空", resp.get_json()["error"])
+
+    def test_mask_size_mismatch_is_400(self):
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (
+                io.BytesIO(self._mask_png_bytes(shape=(60, 80), rect=(10, 10, 40, 30))),
+                "mask.png",
+            ),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("掩码尺寸", resp.get_json()["error"])
+
+    def test_invalid_mask_data_is_400(self):
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(b"not an image"), "mask.png"),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_mask_as_plain_form_field_is_400(self):
+        # 传了 mask 但不是文件：不能静默回退为自动检测
+        resp = self._post_image(mask="not-a-file")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("掩码", resp.get_json()["error"])
+
+    def test_mask_with_empty_filename_is_400(self):
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(self._mask_png_bytes()), ""),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("掩码", resp.get_json()["error"])
+
+    def test_mask_with_empty_content_is_400(self):
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(b""), "mask.png"),
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_mask_takes_priority_over_region_and_position(self):
+        # 存在合法 mask 时忽略 region/position（不因非法自动检测参数报错）
+        data = {
+            "image": (io.BytesIO(self._fake_png_bytes()), "test.png"),
+            "mask": (io.BytesIO(self._mask_png_bytes()), "mask.png"),
+            "region": "invalid-region",
+            "position": "diagonal",
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers["X-Mask-Pixels"], str((60 - 20) * (50 - 30)))
+
+    def test_no_watermark_returns_zero_mask_pixels(self):
+        # 自动检测未命中时返回原图且 X-Mask-Pixels 为 0（前端据此提示换位置/手动选区）
+        img = np.full((120, 160, 3), 40, np.uint8)
+        data = {"image": (io.BytesIO(io_utils.encode_image_bytes(img, ".png")), "blank.png")}
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers["X-Mask-Pixels"], "0")
 
     def test_non_image_data_is_400(self):
         data = {"image": (io.BytesIO(b"not an image"), "fake.png")}

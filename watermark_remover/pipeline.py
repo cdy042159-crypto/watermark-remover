@@ -53,7 +53,10 @@ def remove_watermark(
     if rects:
         mask = add_rectangles(mask, rects, image_bgr.shape)
     if not np.any(mask):
-        logger.warning("掩码为空：区域 %s 内未检测到水印笔画", region)
+        if custom_mask is not None:
+            logger.warning("掩码为空：自定义掩码中没有需要修复的像素")
+        else:
+            logger.warning("掩码为空：区域 %s 内未检测到水印笔画", region)
         return image_bgr.copy(), mask
 
     logger.info("掩码面积: %d 像素，使用后端: %s", int((mask > 0).sum()), inpainter.name)
