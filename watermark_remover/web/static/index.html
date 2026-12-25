@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>去水印工具</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --primary: #4f6ef7;
+    --primary-dark: #3b57d6;
+    --danger: #d64545;
+    --border: #e3e7f1;
+    --radius: 16px;
+    --shadow: 0 10px 30px rgba(31, 41, 55, 0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--text);
+    background: linear-gradient(160deg, #eef2ff 0%, var(--bg) 45%, #f8fafc 100%);
+  }
+  header {
+    text-align: center;
+    padding: 40px 16px 8px;
+  }
+  header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 1px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 56px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  #dropZone {
+    padding: 46px 24px;
+    text-align: center;
+    cursor: pointer;
+    border: 2px dashed #c7d0e6;
+    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  }
+  #dropZone:hover, #dropZone.dragover {
+    border-color: var(--primary);
+    background: #f5f7ff;
+  }
+  #dropZone.dragover { transform: scale(1.01); }
+  .drop-icon {
+    width: 56px; height: 56px; margin: 0 auto 14px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: #eef2ff; color: var(--primary);
+  }
+  #dropZone .main-text { font-size: 16px; margin: 0 0 8px; }
+  #dropZone .hint { font-size: 13px; color: var(--muted); margin: 0; }
+  kbd {
+    padding: 1px 6px; border: 1px solid #cfd6e6; border-bottom-width: 2px;
+    border-radius: 5px; background: #fff; font-size: 12px;
+  }
+  details.advanced {
+    margin-top: 14px; padding: 10px 16px;
+    color: var(--muted); font-size: 13px;
+  }
+  details.advanced summary { cursor: pointer; user-select: none; }
+  details.advanced label { display: block; margin-top: 10px; }
+  details.advanced input {
+    width: 100%; margin-top: 6px; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; outline: none;
+  }
+  details.advanced input:focus { border-color: var(--primary); }
+  .status {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin-top: 18px; font-size: 14px; color: var(--muted);
+  }
+  .status.error { color: var(--danger); justify-content: flex-start; }
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid #c7d0e6; border-top-color: var(--primary);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hidden { display: none !important; }
+  #resultArea { margin-top: 22px; }
+  .compare {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  }
+  .panel { padding: 14px; overflow: hidden; }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel h2 .dot {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+  }
+  .panel.original .dot { background: #9aa4b2; }
+  .panel.result .dot { background: #34c77b; }
+  .panel img {
+    display: block; width: 100%; max-height: 62vh; object-fit: contain;
+    border-radius: 10px; background: #f0f2f7;
+  }
+  .actions {
+    display: flex; justify-content: center; gap: 14px; margin-top: 22px; flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 26px; border-radius: 12px; font-size: 15px;
+    border: 1px solid transparent; cursor: pointer; text-decoration: none;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn.primary { background: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-dark); }
+  .btn.ghost { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn.ghost:hover { border-color: var(--primary); color: var(--primary); }
+  @media (max-width: 720px) {
+    .compare { grid-template-columns: 1fr; }
+    header h1 { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>去水印工具</h1>
+  <p>自动检测图片角落的半透明白色水印，仅修复水印笔画区域，其余像素保持原样</p>
+</header>
+<main>
+  <section id="dropZone" class="card" title="点击选择图片">
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <div class="drop-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <p class="main-text"><strong>点击选择图片</strong>、拖拽图片到此处，或直接 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴</p>
+    <p class="hint">支持 JPG / PNG / WebP 等常见格式，最大 30MB</p>
+  </section>
+
+  <details class="advanced card">
+    <summary>高级选项</summary>
+    <label>检测区域（可选，格式 x0,y0,x1,y1，留空则使用默认的右下角区域）
+      <input id="regionInput" type="text" placeholder="例如 1467,1208,1706,1261">
+    </label>
+  </details>
+
+  <section id="statusBar" class="status hidden">
+    <span id="spinner" class="spinner"></span>
+    <span id="statusText"></span>
+  </section>
+
+  <section id="resultArea" class="hidden">
+    <div class="compare">
+      <div class="panel original card">
+        <h2><span class="dot"></span>原图</h2>
+        <img id="originalImg" alt="原图预览">
+      </div>
+      <div class="panel result card">
+        <h2><span class="dot"></span>处理结果</h2>
+        <img id="resultImg" alt="处理结果预览">
+      </div>
+    </div>
+    <div class="actions">
+      <a id="downloadLink" class="btn primary" href="#" download>下载处理结果</a>
+      <button id="resetBtn" class="btn ghost" type="button">换一张图片</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var dropZone = document.getElementById("dropZone");
+  var fileInput = document.getElementById("fileInput");
+  var regionInput = document.getElementById("regionInput");
+  var statusBar = document.getElementById("statusBar");
+  var spinner = document.getElementById("spinner");
+  var statusText = document.getElementById("statusText");
+  var resultArea = document.getElementById("resultArea");
+  var originalImg = document.getElementById("originalImg");
+  var resultImg = document.getElementById("resultImg");
+  var downloadLink = document.getElementById("downloadLink");
+  var resetBtn = document.getElementById("resetBtn");
+
+  var originalUrl = null;
+  var resultUrl = null;
+
+  function showStatus(message, isError, loading) {
+    statusBar.classList.remove("hidden", "error");
+    if (isError) { statusBar.classList.add("error"); }
+    spinner.classList.toggle("hidden", !loading);
+    statusText.textContent = message;
+  }
+
+  function hideStatus() {
+    statusBar.classList.add("hidden");
+  }
+
+  function revokeUrls() {
+    if (originalUrl) { URL.revokeObjectURL(originalUrl); originalUrl = null; }
+    if (resultUrl) { URL.revokeObjectURL(resultUrl); resultUrl = null; }
+  }
+
+  function outputName(fileName, blob) {
+    var base = fileName.replace(/\.[^.]+$/, "");
+    var ext = blob.type === "image/png" ? ".png" : ".jpg";
+    return base + "_no_watermark" + ext;
+  }
+
+  async function processFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      showStatus("请选择图片文件（JPG / PNG / WebP 等）", true, false);
+      return;
+    }
+    revokeUrls();
+    originalUrl = URL.createObjectURL(file);
+    originalImg.src = originalUrl;
+    resultImg.removeAttribute("src");
+    resultArea.classList.add("hidden");
+    showStatus("正在上传并处理…（首次使用需加载模型，可能需要稍等）", false, true);
+
+    var form = new FormData();
+    form.append("image", file, file.name);
+    var region = regionInput.value.trim();
+    if (region) { form.append("region", region); }
+
+    try {
+      var resp = await fetch("/api/remove", { method: "POST", body: form });
+      if (!resp.ok) {
+        var message = "处理失败 (" + resp.status + ")";
+        try {
+          var data = await resp.json();
+          if (data && data.error) { message = data.error; }
+        } catch (e) { /* 忽略非 JSON 错误体 */ }
+        throw new Error(message);
+      }
+      var blob = await resp.blob();
+      resultUrl = URL.createObjectURL(blob);
+      resultImg.src = resultUrl;
+      downloadLink.href = resultUrl;
+      downloadLink.download = outputName(file.name, blob);
+      var maskPixels = resp.headers.get("X-Mask-Pixels");
+      var info = maskPixels ? "处理完成，共修复 " + maskPixels + " 个像素" : "处理完成";
+      showStatus(info, false, false);
+      resultArea.classList.remove("hidden");
+    } catch (err) {
+      showStatus(err.message || "网络异常，请确认后端服务已启动", true, false);
+    }
+  }
+
+  function resetAll() {
+    revokeUrls();
+    fileInput.value = "";
+    resultArea.classList.add("hidden");
+    hideStatus();
+  }
+
+  dropZone.addEventListener("click", function () { fileInput.click(); });
+  fileInput.addEventListener("change", function () {
+    if (fileInput.files.length > 0) { processFile(fileInput.files[0]); }
+  });
+
+  ["dragenter", "dragover"].forEach(function (name) {
+    dropZone.addEventListener(name, function (e) {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (name) {
+    dropZone.addEventListener(name, function (e) {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+    });
+  });
+  dropZone.addEventListener("drop", function (e) {
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length > 0) { processFile(files[0]); }
+  });
+
+  document.addEventListener("paste", function (e) {
+    var items = e.clipboardData && e.clipboardData.files;
+    if (items && items.length > 0) { processFile(items[0]); }
+  });
+
+  resetBtn.addEventListener("click", resetAll);
+})();
+</script>
+</body>
+</html>

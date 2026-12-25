@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watermark-remover"
+version = "1.2.0"
+description = "自动检测并去除图片右下角半透明白色水印（LaMa ONNX 局部修复，支持命令行与网页版）"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "cdy" }]
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.24",
+    "opencv-python-headless>=4.8",
+    "onnxruntime>=1.16",
+    "flask>=2.3",
+]
+
+[project.scripts]
+watermark-remover = "watermark_remover.cli:main"
+watermark-remover-web = "watermark_remover.web.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/cdy042159-crypto/watermark-remover"
+Issues = "https://github.com/cdy042159-crypto/watermark-remover/issues"
+
+[tool.setuptools.packages.find]
+include = ["watermark_remover*"]
+
+[tool.setuptools.package-data]
+"watermark_remover.web" = ["static/*"]
