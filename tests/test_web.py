@@ -23,6 +23,14 @@ class WebApiTest(unittest.TestCase):
             img[106:112, x : x + 5] = 220
         return io_utils.encode_image_bytes(img, ".png")
 
+    @staticmethod
+    def _top_left_png_bytes():
+        img = np.full((120, 160, 3), 40, np.uint8)
+        # 左上角放一行亮色“字形块”模拟水印文字
+        for x in range(8, 30, 8):
+            img[8:14, x : x + 5] = 220
+        return io_utils.encode_image_bytes(img, ".png")
+
     def _post_image(self, **form_fields):
         data = {"image": (io.BytesIO(self._fake_png_bytes()), "test.png")}
         data.update(form_fields)
@@ -59,6 +67,29 @@ class WebApiTest(unittest.TestCase):
     def test_invalid_region_is_400(self):
         resp = self._post_image(region="abc")
         self.assertEqual(resp.status_code, 400)
+
+    def test_remove_with_top_left_position(self):
+        data = {
+            "image": (io.BytesIO(self._top_left_png_bytes()), "test.png"),
+            "position": "top-left",
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(int(resp.headers["X-Mask-Pixels"]), 0)
+
+    def test_invalid_position_is_400(self):
+        resp = self._post_image(position="diagonal")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_region_takes_priority_over_position(self):
+        data = {
+            "image": (io.BytesIO(self._top_left_png_bytes()), "test.png"),
+            "region": "0,0,40,20",
+            "position": "bottom-right",
+        }
+        resp = self.client.post("/api/remove", data=data, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(int(resp.headers["X-Mask-Pixels"]), 0)
 
     def test_non_image_data_is_400(self):
         data = {"image": (io.BytesIO(b"not an image"), "fake.png")}

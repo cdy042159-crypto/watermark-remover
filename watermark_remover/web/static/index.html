@@ -6,35 +6,117 @@
 <title>去水印工具</title>
 <style>
   :root {
-    --bg: #f4f6fb;
-    --card: #ffffff;
-    --text: #1f2430;
-    --muted: #6b7280;
-    --primary: #4f6ef7;
-    --primary-dark: #3b57d6;
-    --danger: #d64545;
-    --border: #e3e7f1;
+    --bg: #080c18;
+    --card: rgba(15, 23, 42, 0.62);
+    --text: #e8edf8;
+    --muted: #8b96ad;
+    --primary: #22e0ff;
+    --primary-dark: #00b8d4;
+    --accent: #b388ff;
+    --result: #34e08a;
+    --danger: #ff7a8f;
+    --border: rgba(34, 224, 255, 0.22);
     --radius: 16px;
-    --shadow: 0 10px 30px rgba(31, 41, 55, 0.08);
+    --shadow: 0 0 24px rgba(34, 224, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
   * { box-sizing: border-box; }
+  html {
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(34, 224, 255, 0.45) #080c18;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #080c18; }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(34, 224, 255, 0.55), rgba(179, 136, 255, 0.45));
+    border-radius: 8px;
+    border: 2px solid #080c18;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, var(--primary), var(--accent)); }
+  ::selection { background: rgba(34, 224, 255, 0.28); color: #fff; }
   body {
     margin: 0;
     min-height: 100vh;
+    position: relative;
     font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     color: var(--text);
-    background: linear-gradient(160deg, #eef2ff 0%, var(--bg) 45%, #f8fafc 100%);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 70% 45% at 50% -10%, rgba(34, 224, 255, 0.10), transparent 70%),
+      radial-gradient(ellipse 55% 40% at 100% 100%, rgba(179, 136, 255, 0.08), transparent 70%);
+    background-attachment: fixed;
   }
+  /* 背景层：淡网格 + 微弱流动光轨与粒子，均在内容下方且不响应鼠标 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 55% 40% at 12% 0%, rgba(34, 224, 255, 0.07), transparent 70%),
+      radial-gradient(ellipse 50% 42% at 92% 100%, rgba(179, 136, 255, 0.06), transparent 70%),
+      linear-gradient(rgba(34, 224, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 224, 255, 0.05) 1px, transparent 1px);
+    background-size: auto, auto, 46px 46px, 46px 46px;
+    -webkit-mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.3) 78%, transparent 100%);
+    mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.3) 78%, transparent 100%);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 42vh;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to bottom, transparent, rgba(34, 224, 255, 0.055) 45%, rgba(34, 224, 255, 0.065) 50%, transparent),
+      radial-gradient(1.5px 1.5px at 18% 35%, rgba(34, 224, 255, 0.4), transparent 60%),
+      radial-gradient(1px 1px at 64% 55%, rgba(179, 136, 255, 0.35), transparent 60%),
+      radial-gradient(1px 1px at 82% 28%, rgba(34, 224, 255, 0.3), transparent 60%);
+    background-repeat: no-repeat;
+    opacity: 0.85;
+    will-change: transform;
+    animation: scan-drift 16s linear infinite;
+  }
+  @keyframes scan-drift {
+    0% { transform: translateY(-45vh); }
+    100% { transform: translateY(118vh); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body::after { animation: none; transform: translateY(28vh); opacity: 0.5; }
+  }
+  header, main { position: relative; z-index: 1; }
   header {
     text-align: center;
     padding: 40px 16px 8px;
   }
-  header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 1px; }
+  header h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--primary);
+    text-shadow: 0 0 12px rgba(34, 224, 255, 0.55), 0 0 30px rgba(179, 136, 255, 0.25);
+  }
   header p { margin: 0; color: var(--muted); font-size: 14px; }
+  header::after {
+    content: "";
+    display: block;
+    width: min(560px, 82%);
+    height: 1px;
+    margin: 16px auto 0;
+    background: linear-gradient(90deg, transparent, rgba(34, 224, 255, 0.75) 30%, rgba(179, 136, 255, 0.75) 70%, transparent);
+    box-shadow: 0 0 10px rgba(34, 224, 255, 0.35);
+  }
   main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 56px; }
   .card {
     background: var(--card);
-    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(34, 224, 255, 0.2);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
   }
@@ -42,45 +124,107 @@
     padding: 46px 24px;
     text-align: center;
     cursor: pointer;
-    border: 2px dashed #c7d0e6;
-    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    border: 2px solid transparent;
+    background:
+      linear-gradient(160deg, rgba(18, 26, 45, 0.84), rgba(9, 15, 30, 0.76)) padding-box,
+      linear-gradient(120deg, rgba(34, 224, 255, 0.55), rgba(179, 136, 255, 0.42), rgba(34, 224, 255, 0.18)) border-box;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 0 18px rgba(34, 224, 255, 0.08), inset 0 0 24px rgba(34, 224, 255, 0.035);
+    transition: box-shadow 0.2s, background 0.2s, transform 0.15s;
   }
   #dropZone:hover, #dropZone.dragover {
-    border-color: var(--primary);
-    background: #f5f7ff;
+    background:
+      linear-gradient(160deg, rgba(22, 34, 60, 0.88), rgba(10, 18, 38, 0.8)) padding-box,
+      linear-gradient(120deg, rgba(34, 224, 255, 0.95), rgba(179, 136, 255, 0.78), rgba(34, 224, 255, 0.45)) border-box;
+    box-shadow: 0 0 28px rgba(34, 224, 255, 0.18), inset 0 0 28px rgba(34, 224, 255, 0.06);
   }
   #dropZone.dragover { transform: scale(1.01); }
   .drop-icon {
     width: 56px; height: 56px; margin: 0 auto 14px;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 50%; background: #eef2ff; color: var(--primary);
+    border-radius: 50%;
+    background: rgba(34, 224, 255, 0.08);
+    border: 1px solid rgba(34, 224, 255, 0.35);
+    color: var(--primary);
+    box-shadow: 0 0 18px rgba(34, 224, 255, 0.18), inset 0 0 12px rgba(34, 224, 255, 0.08);
   }
-  #dropZone .main-text { font-size: 16px; margin: 0 0 8px; }
+  #dropZone .main-text { font-size: 16px; margin: 0 0 8px; color: var(--text); }
   #dropZone .hint { font-size: 13px; color: var(--muted); margin: 0; }
   kbd {
-    padding: 1px 6px; border: 1px solid #cfd6e6; border-bottom-width: 2px;
-    border-radius: 5px; background: #fff; font-size: 12px;
+    padding: 1px 6px;
+    border: 1px solid rgba(34, 224, 255, 0.35);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: rgba(34, 224, 255, 0.08);
+    color: #c9f8ff;
+    font-size: 12px;
+    box-shadow: 0 0 8px rgba(34, 224, 255, 0.12);
   }
   details.advanced {
-    margin-top: 14px; padding: 10px 16px;
-    color: var(--muted); font-size: 13px;
+    margin-top: 14px;
+    padding: 10px 16px;
+    color: var(--muted);
+    font-size: 13px;
   }
-  details.advanced summary { cursor: pointer; user-select: none; }
+  details.advanced summary {
+    cursor: pointer;
+    user-select: none;
+    letter-spacing: 0.04em;
+    color: #a9bdd8;
+    transition: color 0.15s;
+  }
+  details.advanced summary:hover,
+  details.advanced[open] summary { color: var(--primary); }
   details.advanced label { display: block; margin-top: 10px; }
-  details.advanced input {
-    width: 100%; margin-top: 6px; padding: 8px 10px;
-    border: 1px solid var(--border); border-radius: 8px;
-    font-size: 13px; outline: none;
+  details.advanced input,
+  details.advanced select {
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid rgba(34, 224, 255, 0.24);
+    border-radius: 8px;
+    font-size: 13px;
+    outline: none;
+    background-color: rgba(8, 14, 28, 0.82);
+    color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
-  details.advanced input:focus { border-color: var(--primary); }
+  details.advanced select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 30px;
+    color: var(--primary);
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.8L11 1.5Z' fill='%2322e0ff'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 10px 7px;
+  }
+  details.advanced select option {
+    background-color: #0b1326;
+    color: #dbe7fb;
+  }
+  details.advanced select option:checked {
+    background-color: #16233f;
+    color: var(--primary);
+  }
+  details.advanced input::placeholder { color: #5f6e87; }
+  details.advanced input:focus,
+  details.advanced select:focus {
+    border-color: rgba(34, 224, 255, 0.65);
+    box-shadow: 0 0 0 3px rgba(34, 224, 255, 0.12), 0 0 14px rgba(34, 224, 255, 0.15);
+  }
   .status {
     display: flex; align-items: center; justify-content: center; gap: 10px;
-    margin-top: 18px; font-size: 14px; color: var(--muted);
+    margin-top: 18px; font-size: 14px; color: #a9bdd8;
   }
   .status.error { color: var(--danger); justify-content: flex-start; }
   .spinner {
     width: 16px; height: 16px; border-radius: 50%;
-    border: 2px solid #c7d0e6; border-top-color: var(--primary);
+    border: 2px solid rgba(34, 224, 255, 0.2);
+    border-top-color: var(--primary);
+    box-shadow: 0 0 8px rgba(34, 224, 255, 0.25);
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -89,33 +233,90 @@
   .compare {
     display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
   }
-  .panel { padding: 14px; overflow: hidden; }
+  .panel { position: relative; padding: 14px; overflow: hidden; }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0.8;
+    background:
+      linear-gradient(var(--primary), var(--primary)) left top / 10px 1px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) left top / 1px 10px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) right top / 10px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) right top / 1px 10px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) left bottom / 10px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) left bottom / 1px 10px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) right bottom / 10px 1px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) right bottom / 1px 10px no-repeat;
+  }
   .panel h2 {
-    margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted);
+    margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #a9bdd8;
     display: flex; align-items: center; gap: 8px;
   }
   .panel h2 .dot {
     width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+    background: #5f6e87;
   }
-  .panel.original .dot { background: #9aa4b2; }
-  .panel.result .dot { background: #34c77b; }
-  .panel img {
+  .panel.original .dot { background: #7f8fa8; box-shadow: 0 0 8px rgba(127, 143, 168, 0.5); }
+  .panel.result .dot { background: var(--result); box-shadow: 0 0 8px rgba(52, 224, 138, 0.8); }
+  .img-wrap {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0a1120;
+  }
+  .img-wrap img {
     display: block; width: 100%; max-height: 62vh; object-fit: contain;
-    border-radius: 10px; background: #f0f2f7;
+    border-radius: 10px; background: #0a1120;
+  }
+  .img-wrap::after {
+    content: "";
+    position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(34, 224, 255, 0.045) 0px,
+      rgba(34, 224, 255, 0.045) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+    box-shadow: inset 0 0 24px rgba(4, 8, 20, 0.35);
   }
   .actions {
     display: flex; justify-content: center; gap: 14px; margin-top: 22px; flex-wrap: wrap;
   }
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
-    padding: 11px 26px; border-radius: 12px; font-size: 15px;
-    border: 1px solid transparent; cursor: pointer; text-decoration: none;
-    transition: background 0.15s, border-color 0.15s;
+    padding: 11px 26px; border-radius: 12px; font-size: 15px; font-weight: 600;
+    letter-spacing: 0.5px; border: 1px solid transparent; cursor: pointer;
+    text-decoration: none;
+    transition: background 0.18s, border-color 0.18s, box-shadow 0.18s, color 0.18s;
   }
-  .btn.primary { background: var(--primary); color: #fff; }
-  .btn.primary:hover { background: var(--primary-dark); }
-  .btn.ghost { background: #fff; color: var(--text); border-color: var(--border); }
-  .btn.ghost:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary {
+    background: linear-gradient(135deg, #00b8d4, #22e0ff);
+    border-color: rgba(34, 224, 255, 0.65);
+    color: #04121d;
+    box-shadow: 0 0 18px rgba(34, 224, 255, 0.35);
+  }
+  .btn.primary:hover {
+    background: linear-gradient(135deg, #22e0ff, #7df1ff);
+    box-shadow: 0 0 26px rgba(34, 224, 255, 0.55), 0 0 44px rgba(34, 224, 255, 0.2);
+  }
+  .btn.ghost {
+    background: rgba(18, 26, 45, 0.55);
+    color: #cfe3ff;
+    border-color: rgba(179, 196, 224, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .btn.ghost:hover {
+    border-color: rgba(34, 224, 255, 0.55);
+    color: var(--primary);
+    background: rgba(24, 34, 58, 0.7);
+    box-shadow: 0 0 16px rgba(34, 224, 255, 0.12);
+  }
+  .btn:focus-visible { outline: 2px solid rgba(34, 224, 255, 0.7); outline-offset: 2px; }
   @media (max-width: 720px) {
     .compare { grid-template-columns: 1fr; }
     header h1 { font-size: 23px; }
@@ -125,7 +326,7 @@
 <body>
 <header>
   <h1>去水印工具</h1>
-  <p>自动检测图片角落的半透明白色水印，仅修复水印笔画区域，其余像素保持原样</p>
+  <p>自动检测图片中的半透明白色水印（默认右下角，可选其他位置或全图扫描），仅修复水印笔画区域，其余像素保持原样</p>
 </header>
 <main>
   <section id="dropZone" class="card" title="点击选择图片">
@@ -144,7 +345,17 @@
 
   <details class="advanced card">
     <summary>高级选项</summary>
-    <label>检测区域（可选，格式 x0,y0,x1,y1，留空则使用默认的右下角区域）
+    <label>水印位置
+      <select id="positionSelect">
+        <option value="bottom-right" selected>右下角（默认）</option>
+        <option value="bottom-left">左下角</option>
+        <option value="top-right">右上角</option>
+        <option value="top-left">左上角</option>
+        <option value="anywhere">全图扫描（水印可在任意位置，可能误伤图中其他白字）</option>
+        <option value="custom">自定义区域</option>
+      </select>
+    </label>
+    <label id="regionLabel" class="hidden">自定义检测区域（必填，格式 x0,y0,x1,y1，原图像素坐标；检测锚定该区域右下角）
       <input id="regionInput" type="text" placeholder="例如 1467,1208,1706,1261">
     </label>
   </details>
@@ -158,11 +369,11 @@
     <div class="compare">
       <div class="panel original card">
         <h2><span class="dot"></span>原图</h2>
-        <img id="originalImg" alt="原图预览">
+        <div class="img-wrap"><img id="originalImg" alt="原图预览"></div>
       </div>
       <div class="panel result card">
         <h2><span class="dot"></span>处理结果</h2>
-        <img id="resultImg" alt="处理结果预览">
+        <div class="img-wrap"><img id="resultImg" alt="处理结果预览"></div>
       </div>
     </div>
     <div class="actions">
@@ -178,6 +389,8 @@
 
   var dropZone = document.getElementById("dropZone");
   var fileInput = document.getElementById("fileInput");
+  var positionSelect = document.getElementById("positionSelect");
+  var regionLabel = document.getElementById("regionLabel");
   var regionInput = document.getElementById("regionInput");
   var statusBar = document.getElementById("statusBar");
   var spinner = document.getElementById("spinner");
@@ -218,6 +431,12 @@
       showStatus("请选择图片文件（JPG / PNG / WebP 等）", true, false);
       return;
     }
+    var position = positionSelect.value;
+    var region = regionInput.value.trim();
+    if (position === "custom" && !region) {
+      showStatus("请填写自定义区域 x0,y0,x1,y1，例如 1467,1208,1706,1261", true, false);
+      return;
+    }
     revokeUrls();
     originalUrl = URL.createObjectURL(file);
     originalImg.src = originalUrl;
@@ -227,8 +446,11 @@
 
     var form = new FormData();
     form.append("image", file, file.name);
-    var region = regionInput.value.trim();
-    if (region) { form.append("region", region); }
+    if (position === "custom") {
+      form.append("region", region);
+    } else {
+      form.append("position", position);
+    }
 
     try {
       var resp = await fetch("/api/remove", { method: "POST", body: form });
@@ -286,6 +508,10 @@
   document.addEventListener("paste", function (e) {
     var items = e.clipboardData && e.clipboardData.files;
     if (items && items.length > 0) { processFile(items[0]); }
+  });
+
+  positionSelect.addEventListener("change", function () {
+    regionLabel.classList.toggle("hidden", positionSelect.value !== "custom");
   });
 
   resetBtn.addEventListener("click", resetAll);

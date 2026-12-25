@@ -58,13 +58,24 @@ def _parse_region(form):
     return detect.parse_region_text(region_text)
 
 
+def _parse_position(form):
+    position = (form.get("position") or "").strip()
+    if not position:
+        return None
+    if position not in config.POSITION_PRESETS:
+        allowed = ", ".join(config.POSITION_PRESETS)
+        raise ValueError(f"无效的水印位置: {position}（可选: {allowed}）")
+    return position
+
+
 def _remove_and_respond(uploaded, holder: InpainterHolder):
     """解析上传图片与区域参数，执行去水印并返回图片字节流。"""
     try:
         image = io_utils.decode_image_bytes(uploaded.read())
         region = _parse_region(request.form)
+        position = _parse_position(request.form)
         inpainter = holder.get()
-        result, mask = pipeline.remove_watermark(image, inpainter, region=region)
+        result, mask = pipeline.remove_watermark(image, inpainter, region=region, position=position)
     except ValueError as exc:
         return _error(str(exc), 400)
     except Exception as exc:

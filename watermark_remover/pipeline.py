@@ -18,22 +18,35 @@ def add_rectangles(mask: np.ndarray, rects, shape) -> np.ndarray:
     return out
 
 
+def _resolve_search(shape, region, position):
+    """确定搜索区域与锚定角落：自定义 region 优先，否则按位置预设。"""
+    if region is not None:
+        return region, config.ANCHOR_BOTTOM_RIGHT
+    key = position or config.DEFAULT_POSITION
+    if key not in config.POSITION_PRESETS:
+        allowed = ", ".join(config.POSITION_PRESETS)
+        raise ValueError(f"未知的水印位置: {key}（可选: {allowed}）")
+    preset = config.POSITION_PRESETS[key]
+    return detect.region_from_ratio(shape, preset["ratio"]), preset["anchor"]
+
+
 def remove_watermark(
     image_bgr: np.ndarray,
     inpainter,
     region=None,
     custom_mask=None,
     rects=None,
+    position=None,
 ):
     """执行水印去除，返回 (修复后的图片, 实际使用的掩码)。
 
-    - custom_mask 为 None 时，在 region（缺省用默认右下角区域）内自动检测笔画；
+    - custom_mask 为 None 时自动检测：region 指定时在 region 内按右下角锚定检测；
+      否则按 position（config.POSITION_*，缺省右下角）取预设区域与锚定角落；
     - rects 中的矩形会额外并入掩码，用于兜底覆盖自动检测遗漏的区域。
     """
     if custom_mask is None:
-        if region is None:
-            region = detect.region_from_ratio(image_bgr.shape, config.DEFAULT_REGION_RATIO)
-        mask = detect.detect_mask(image_bgr, region)
+        region, anchor = _resolve_search(image_bgr.shape, region, position)
+        mask = detect.detect_mask(image_bgr, region, anchor=anchor)
     else:
         mask = custom_mask
 

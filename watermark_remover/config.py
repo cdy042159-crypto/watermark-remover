@@ -2,10 +2,34 @@
 
 from pathlib import Path
 
+# ---- 水印位置预设 ----
+POSITION_BOTTOM_RIGHT = "bottom-right"
+POSITION_BOTTOM_LEFT = "bottom-left"
+POSITION_TOP_RIGHT = "top-right"
+POSITION_TOP_LEFT = "top-left"
+POSITION_ANYWHERE = "anywhere"      # 全图扫描：不限定角落，修复所有候选文本行
+DEFAULT_POSITION = POSITION_BOTTOM_RIGHT
+
+# 锚定角落：在搜索区域内取最靠近该角落的候选文本行作为水印
+ANCHOR_BOTTOM_RIGHT = "br"
+ANCHOR_BOTTOM_LEFT = "bl"
+ANCHOR_TOP_RIGHT = "tr"
+ANCHOR_TOP_LEFT = "tl"
+ANCHOR_ANY = "any"
+
+# 位置名 -> 搜索区域比例 (x0,y0,x1,y1) + 锚定角落；四角区域均为 60% 宽 × 25% 高
+POSITION_PRESETS = {
+    POSITION_BOTTOM_RIGHT: {"ratio": (0.40, 0.75, 1.0, 1.0), "anchor": ANCHOR_BOTTOM_RIGHT},
+    POSITION_BOTTOM_LEFT: {"ratio": (0.0, 0.75, 0.60, 1.0), "anchor": ANCHOR_BOTTOM_LEFT},
+    POSITION_TOP_RIGHT: {"ratio": (0.40, 0.0, 1.0, 0.25), "anchor": ANCHOR_TOP_RIGHT},
+    POSITION_TOP_LEFT: {"ratio": (0.0, 0.0, 0.60, 0.25), "anchor": ANCHOR_TOP_LEFT},
+    POSITION_ANYWHERE: {"ratio": (0.0, 0.0, 1.0, 1.0), "anchor": ANCHOR_ANY},
+}
+
 # ---- 水印检测参数 ----
-# 默认搜索区域（左、上、右、下占整图比例）：先放宽到右下角 60% 宽 × 25% 高，
-# 再靠文本行结构定位真正的水印，避免固定窄区域截断水印
-DEFAULT_REGION_RATIO = (0.40, 0.75, 1.0, 1.0)
+# 默认搜索区域（右下角 60% 宽 × 25% 高）：先放宽，再靠文本行结构定位真正的水印，
+# 避免固定窄区域截断水印
+DEFAULT_REGION_RATIO = POSITION_PRESETS[DEFAULT_POSITION]["ratio"]
 MEDIAN_BG_KERNEL = 21        # 局部背景估计的中值滤波窗口（奇数）
 BRIGHT_SEED_DIFF = 18        # 亮色笔画种子阈值：灰度 - 局部背景
 BRIGHT_WEAK_DIFF = 8         # 亮色笔画弱阈值：仅保留与种子连通的像素
@@ -30,7 +54,7 @@ LINE_MIN_ASPECT = 1.5         # 文本行宽/高下限（文字横向排列）
 LINE_MAX_HEIGHT_SPREAD = 1.6  # 文本行总高 / 字块高度中位数 上限
 
 # 文本行位置与行向扩展
-ANCHOR_CORNER_MARGIN = 0.45     # 候选行距搜索区域右/下边的最大距离（占区域宽/高）
+ANCHOR_CORNER_MARGIN = 0.45     # 候选行距锚定角落两条边的最大距离（占区域宽/高）
 EXTEND_LEFT_GAP_RATIO = 0.8     # 向左扩展：最大水平间隙 / 行高
 EXTEND_LEFT_H_MIN_RATIO = 0.5   # 向左扩展：相邻块高度下限 / 行高
 EXTEND_LEFT_H_MAX_RATIO = 1.2   # 向左扩展：相邻块高度上限 / 行高

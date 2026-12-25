@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="watermark-remover",
-        description="自动检测并去除图片右下角（可指定区域）的半透明白色水印。",
+        description="自动检测并去除图片中的半透明白色水印（默认右下角，可选位置或全图扫描）。",
     )
     parser.add_argument("inputs", nargs="+", help="输入图片路径，支持多张")
     parser.add_argument(
@@ -22,6 +22,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--region", help="检测区域像素坐标 x0,y0,x1,y1")
     parser.add_argument("--region-ratio", help="检测区域比例坐标 x0,y0,x1,y1（取值 0~1）")
+    parser.add_argument(
+        "--position",
+        choices=list(config.POSITION_PRESETS),
+        default=config.DEFAULT_POSITION,
+        help="水印位置预设：四角之一，或 anywhere 全图扫描（水印在任意位置）；"
+             "与 --region/--region-ratio 同时指定时以自定义区域为准",
+    )
     parser.add_argument("--mask", help="自定义掩码图片（白色=需要修复），指定后跳过自动检测")
     parser.add_argument(
         "--rect", action="append", default=[],
@@ -86,6 +93,7 @@ def _process_one(input_path, args, inpainter, custom_mask) -> int:
     rects = [detect.parse_region_text(t) for t in args.rect]
     result, mask = pipeline.remove_watermark(
         image, inpainter, region=region, custom_mask=custom_mask, rects=rects,
+        position=args.position,
     )
     multi = len(args.inputs) > 1
     output_path = _resolve_output(Path(input_path), args.output, multi)

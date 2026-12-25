@@ -10,6 +10,13 @@ from . import config
 logger = logging.getLogger(__name__)
 
 _REGION_LEN = 4
+_ANCHORS = (
+    config.ANCHOR_BOTTOM_RIGHT,
+    config.ANCHOR_BOTTOM_LEFT,
+    config.ANCHOR_TOP_RIGHT,
+    config.ANCHOR_TOP_LEFT,
+    config.ANCHOR_ANY,
+)
 
 
 def region_from_ratio(shape, ratio):
@@ -38,6 +45,13 @@ def parse_region_text(text):
     if len(parts) != _REGION_LEN:
         raise ValueError(f"区域格式应为 x0,y0,x1,y1，实际: {text}")
     return tuple(int(round(float(p))) for p in parts)
+
+
+def _validate_anchor(anchor):
+    """校验锚定角落取值，避免未知值静默按某个角落处理。"""
+    if anchor not in _ANCHORS:
+        allowed = ", ".join(_ANCHORS)
+        raise ValueError(f"未知的锚定角落: {anchor}（可选: {allowed}）")
 
 
 def _ellipse_kernel(size):
@@ -179,21 +193,49 @@ def _row_lines(blocks):
     return lines
 
 
-def _corner_distance(line, region):
-    """候选文本行到搜索区域右下角的距离（越小越靠近角落）。"""
-    _, _, rx1, ry1 = region
-    return (rx1 - (line["x"] + line["w"])) + (ry1 - (line["y"] + line["h"]))
-
-
-def _near_corner(line, region):
-    """候选行是否位于搜索区域的右下角附近（水印的典型位置）。"""
+def _edge_distances(line, region):
+    """候选行到搜索区域四条边（左、上、右、下）的距离。"""
     rx0, ry0, rx1, ry1 = region
-    right_margin = rx1 - (line["x"] + line["w"])
-    bottom_margin = ry1 - (line["y"] + line["h"])
     return (
-        right_margin <= config.ANCHOR_CORNER_MARGIN * (rx1 - rx0)
-        and bottom_margin <= config.ANCHOR_CORNER_MARGIN * (ry1 - ry0)
+        line["x"] - rx0,
+        line["y"] - ry0,
+        rx1 - (line["x"] + line["w"]),
+        ry1 - (line["y"] + line["h"]),
     )
+
+
+def _corner_distance(line, region, anchor):
+    """候选文本行到锚定角落的距离（越小越靠近角落）。"""
+    left, top, right, bottom = _edge_distances(line, region)
+    if anchor == config.ANCHOR_BOTTOM_RIGHT:
+        return right + bottom
+    if anchor == config.ANCHOR_BOTTOM_LEFT:
+        return left + bottom
+    if anchor == config.ANCHOR_TOP_RIGHT:
+        return right + top
+    if anchor == config.ANCHOR_TOP_LEFT:
+        return left + top
+    raise ValueError(f"未知的锚定角落: {anchor}")
+
+
+def _near_corner(line, region, anchor):
+    """候选行是否位于搜索区域的锚定角落附近；全图扫描（any）不过滤。"""
+    if anchor == config.ANCHOR_ANY:
+        return True
+    _validate_anchor(anchor)
+    left, top, right, bottom = _edge_distances(line, region)
+    rx0, ry0, rx1, ry1 = region
+    h_margin = config.ANCHOR_CORNER_MARGIN * (rx1 - rx0)
+    v_margin = config.ANCHOR_CORNER_MARGIN * (ry1 - ry0)
+    if anchor in (config.ANCHOR_BOTTOM_RIGHT, config.ANCHOR_TOP_RIGHT):
+        ok_h = right <= h_margin
+    else:
+        ok_h = left <= h_margin
+    if anchor in (config.ANCHOR_BOTTOM_RIGHT, config.ANCHOR_BOTTOM_LEFT):
+        ok_v = bottom <= v_margin
+    else:
+        ok_v = top <= v_margin
+    return ok_h and ok_v
 
 
 def _extend_line(line, comps):
@@ -223,38 +265,66 @@ def _extend_line(line, comps):
 
 
 def _line_mask(raw, line, comps, shape):
-    """只保留文本行范围内的候选笔画，并膨胀/闭运算盖住抗锯齿边缘。"""
+    """只在文本行附近的 ROI 上生成掩码，膨胀/闭运算盖住抗锯齿边缘后贴回整图。"""
     x0, y0, x1, y1 = _extend_line(line, comps)
     line_h = y1 - y0
     pad = max(config.BAND_MIN_PAD, int(round(config.BAND_PAD_RATIO * line_h)))
     bx0, by0 = max(0, x0), max(0, y0 - pad)
     bx1, by1 = min(shape[1], x1), min(shape[0], y1 + pad)
+    if bx1 <= bx0 or by1 <= by0:
+        return np.zeros(shape[:2], np.uint8)
+    dilate_radius = config.MASK_DILATE_KERNEL // 2
+    close_radius = config.MASK_CLOSE_KERNEL // 2
+    # 膨胀 + 闭运算最多外扩 dilate_radius + close_radius，
+    # 再多留一圈 close_radius 零像素，使 ROI 内的腐蚀边界与整图运算一致
+    margin = dilate_radius + 2 * close_radius
+    rx0, ry0 = max(0, bx0 - margin), max(0, by0 - margin)
+    rx1, ry1 = min(shape[1], bx1 + margin), min(shape[0], by1 + margin)
+    roi = np.zeros((ry1 - ry0, rx1 - rx0), np.uint8)
+    roi[by0 - ry0 : by1 - ry0, bx0 - rx0 : bx1 - rx0] = raw[by0:by1, bx0:bx1] * 255
+    roi = cv2.dilate(roi, _ellipse_kernel(config.MASK_DILATE_KERNEL))
+    roi = cv2.morphologyEx(roi, cv2.MORPH_CLOSE, _ellipse_kernel(config.MASK_CLOSE_KERNEL))
     mask = np.zeros(shape[:2], np.uint8)
-    mask[by0:by1, bx0:bx1] = raw[by0:by1, bx0:bx1] * 255
-    mask = cv2.dilate(mask, _ellipse_kernel(config.MASK_DILATE_KERNEL))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, _ellipse_kernel(config.MASK_CLOSE_KERNEL))
+    mask[ry0:ry1, rx0:rx1] = roi
     return mask
 
 
-def detect_mask(image_bgr: np.ndarray, region) -> np.ndarray:
+def _scan_any_mask(raw, lines, comps, shape):
+    """全图扫描模式：所有候选文本行都修复。"""
+    mask = np.zeros(shape[:2], np.uint8)
+    for line in lines:
+        mask = np.maximum(mask, _line_mask(raw, line, comps, shape))
+    logger.info(
+        "全图扫描命中 %d 条候选文本行，掩码面积 %d 像素",
+        len(lines), int((mask > 0).sum()),
+    )
+    return mask
+
+
+def detect_mask(image_bgr: np.ndarray, region, anchor=config.ANCHOR_BOTTOM_RIGHT) -> np.ndarray:
     """在 region 内检测半透明白色水印文字，返回 uint8 掩码（255=需修复）。
 
     步骤：
     1. 在搜索区域内提取亮色笔画 / 亮底描边候选；
     2. 按字形尺寸、长宽比、填充率筛出像单个字符的连通块；
     3. 把高度相近、垂直居中对齐、间距小的字块聚成候选文本行；
-    4. 取最靠近搜索区域右下角的文本行作为水印，沿行拼接相邻碎片；
-    5. 只保留该行范围内的候选笔画，膨胀 + 闭运算生成最终掩码。
+    4. 按 anchor 筛选候选行：
+       - 角落模式（br/bl/tr/tl）：取最靠近该角落的一行作为水印，沿行拼接相邻碎片；
+       - 全图扫描（any）：不过滤位置，所有候选文本行都修复；
+    5. 只保留选中行范围内的候选笔画，膨胀 + 闭运算生成最终掩码。
     """
     region = clamp_region(region, image_bgr.shape)
+    _validate_anchor(anchor)
     raw = _stroke_candidates(image_bgr, region)
     comps = _components(raw)
     blocks = _glyph_blocks(comps, image_bgr.shape)
-    lines = [line for line in _row_lines(blocks) if _near_corner(line, region)]
+    lines = [line for line in _row_lines(blocks) if _near_corner(line, region, anchor)]
     if not lines:
         logger.info("未在区域 %s 内找到成行的水印文字", region)
         return np.zeros(image_bgr.shape[:2], np.uint8)
-    best = min(lines, key=lambda line: _corner_distance(line, region))
+    if anchor == config.ANCHOR_ANY:
+        return _scan_any_mask(raw, lines, comps, image_bgr.shape)
+    best = min(lines, key=lambda line: _corner_distance(line, region, anchor))
     logger.info(
         "定位到水印文本行: x=%d y=%d w=%d h=%d（%d 个字块）",
         best["x"], best["y"], best["w"], best["h"], best["count"],

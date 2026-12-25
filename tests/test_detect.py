@@ -85,6 +85,88 @@ class DetectMaskTest(unittest.TestCase):
 
         self.assertEqual(int(mask.sum()), 0, "非文本行的零散高光不应被误检为水印")
 
+    def test_top_left_anchor_detects_top_left_watermark(self):
+        img = np.full((300, 480, 3), 40, np.uint8)
+        blocks = [
+            (20, 20, 30, 32),
+            (34, 20, 44, 32),
+            (48, 20, 58, 32),
+        ]
+        for x0, y0, x1, y1 in blocks:
+            img[y0:y1, x0:x1] = (230, 230, 230)
+
+        region = detect.region_from_ratio(
+            img.shape, config.POSITION_PRESETS[config.POSITION_TOP_LEFT]["ratio"]
+        )
+        mask = detect.detect_mask(img, region, anchor=config.ANCHOR_TOP_LEFT)
+
+        for x0, y0, x1, y1 in blocks:
+            self.assertTrue(np.all(mask[y0:y1, x0:x1] == 255))
+        default_mask = detect.detect_mask(img, region)
+        self.assertEqual(int(default_mask.sum()), 0, "默认右下角锚定不应命中左上角区域")
+
+    def test_bottom_left_anchor_detects_bottom_left_watermark(self):
+        img = np.full((300, 480, 3), 40, np.uint8)
+        blocks = [
+            (20, 270, 30, 282),
+            (34, 270, 44, 282),
+            (48, 270, 58, 282),
+        ]
+        for x0, y0, x1, y1 in blocks:
+            img[y0:y1, x0:x1] = (230, 230, 230)
+
+        region = detect.region_from_ratio(
+            img.shape, config.POSITION_PRESETS[config.POSITION_BOTTOM_LEFT]["ratio"]
+        )
+        mask = detect.detect_mask(img, region, anchor=config.ANCHOR_BOTTOM_LEFT)
+
+        for x0, y0, x1, y1 in blocks:
+            self.assertTrue(np.all(mask[y0:y1, x0:x1] == 255))
+
+    def test_top_right_anchor_detects_top_right_watermark(self):
+        img = np.full((300, 480, 3), 40, np.uint8)
+        blocks = [
+            (420, 20, 430, 32),
+            (434, 20, 444, 32),
+            (448, 20, 458, 32),
+        ]
+        for x0, y0, x1, y1 in blocks:
+            img[y0:y1, x0:x1] = (230, 230, 230)
+
+        region = detect.region_from_ratio(
+            img.shape, config.POSITION_PRESETS[config.POSITION_TOP_RIGHT]["ratio"]
+        )
+        mask = detect.detect_mask(img, region, anchor=config.ANCHOR_TOP_RIGHT)
+
+        for x0, y0, x1, y1 in blocks:
+            self.assertTrue(np.all(mask[y0:y1, x0:x1] == 255))
+
+    def test_unknown_anchor_raises(self):
+        img = np.full((60, 80, 3), 50, np.uint8)
+        with self.assertRaises(ValueError):
+            detect.detect_mask(img, (0, 0, 80, 60), anchor="center")
+
+    def test_anywhere_scan_marks_rows_in_multiple_positions(self):
+        img = np.full((300, 480, 3), 40, np.uint8)
+        rows = [
+            [(20, 20, 30, 32), (34, 20, 44, 32), (48, 20, 58, 32)],
+            [(380, 260, 390, 272), (394, 260, 404, 272), (408, 260, 418, 272)],
+        ]
+        for row in rows:
+            for x0, y0, x1, y1 in row:
+                img[y0:y1, x0:x1] = (230, 230, 230)
+
+        mask = detect.detect_mask(img, (0, 0, 480, 300), anchor=config.ANCHOR_ANY)
+
+        for row in rows:
+            for x0, y0, x1, y1 in row:
+                self.assertTrue(np.all(mask[y0:y1, x0:x1] == 255))
+
+    def test_anywhere_scan_returns_empty_mask_when_no_text(self):
+        img = np.full((120, 160, 3), 50, np.uint8)
+        mask = detect.detect_mask(img, (0, 0, 160, 120), anchor=config.ANCHOR_ANY)
+        self.assertEqual(int(mask.sum()), 0)
+
     def test_region_from_ratio(self):
         region = detect.region_from_ratio((1000, 800, 3), (0.5, 0.5, 1.0, 1.0))
         self.assertEqual(region, (400, 500, 800, 1000))
@@ -117,6 +199,29 @@ class PipelineTest(unittest.TestCase):
         mask = np.zeros((60, 60), np.uint8)
         out = pipeline.remove_watermark(img, inpaint.OpenCvInpainter(), custom_mask=mask)
         self.assertTrue(np.array_equal(out[0], img))
+
+    def test_remove_watermark_with_top_left_position(self):
+        img = np.full((120, 160, 3), 40, np.uint8)
+        for x in range(8, 30, 8):
+            img[8:14, x : x + 5] = 220
+
+        _, mask = pipeline.remove_watermark(
+            img, inpaint.OpenCvInpainter(), position=config.POSITION_TOP_LEFT
+        )
+
+        self.assertGreater(int((mask > 0).sum()), 0)
+
+    def test_region_takes_priority_over_position(self):
+        img = np.full((120, 160, 3), 40, np.uint8)
+        for x in (40, 48, 56):
+            img[46:52, x : x + 5] = 220
+
+        _, mask = pipeline.remove_watermark(
+            img, inpaint.OpenCvInpainter(),
+            region=(0, 0, 80, 60), position=config.POSITION_TOP_RIGHT,
+        )
+
+        self.assertGreater(int((mask > 0).sum()), 0)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 本文档说明如何在一台新机器上从零部署并启动 `watermark-remover`（网页版 + 命令行版），以及日常运维与排查方法。
 
 - 项目路径示例：`e:\code\watermark_remover`（Windows），Linux 以 `/opt/watermark_remover` 为例
-- 当前版本：1.2.0
+- 当前版本：1.3.0
 - 默认端口：`8000`
 
 ---
@@ -186,14 +186,14 @@ python -m watermark_remover.web --host 0.0.0.0 --port 8000 --no-open
 1. 点击/拖拽/`Ctrl+V` 粘贴图片；
 2. 自动上传后端处理，页面并排显示「原图」与「处理结果」；
 3. 点「下载处理结果」保存（文件名 `<原名>_no_watermark.<后缀>`）；
-4. 「高级选项」里可填检测区域 `x0,y0,x1,y1`（留空 = 默认右下角区域）。
+4. 「高级选项」里可选「水印位置」（右下角/左下角/右上角/左上角/全图扫描/自定义区域）；选「自定义区域」时必须填 `x0,y0,x1,y1`（检测锚定该区域右下角，未填会提示错误）。
 
 ### 接口说明（便于脚本/第三方调用）
 
 | 接口 | 说明 |
 | --- | --- |
 | `GET /` | 单页前端 |
-| `POST /api/remove` | `multipart/form-data`：`image` 图片文件（必填），`region` 区域 `x0,y0,x1,y1`（可选）。成功返回图片字节流（PNG 输入返回 PNG，其余 JPEG），响应头 `X-Mask-Pixels` 为修复像素数；失败返回 JSON `{"error":"..."}`（400/413/500） |
+| `POST /api/remove` | `multipart/form-data`：`image` 图片文件（必填），`position` 水印位置（`bottom-right` 默认 / `bottom-left` / `top-right` / `top-left` / `anywhere` 全图扫描，可选），`region` 区域 `x0,y0,x1,y1`（可选，优先于 `position`；非法 `position` 返回 400）。成功返回图片字节流（PNG 输入返回 PNG，其余 JPEG），响应头 `X-Mask-Pixels` 为修复像素数；失败返回 JSON `{"error":"..."}`（400/413/500） |
 
 ---
 
@@ -204,7 +204,7 @@ python -m watermark_remover.web --host 0.0.0.0 --port 8000 --no-open
 ```powershell
 cd e:\code\watermark_remover
 
-# 1) 单元测试（15 项，不依赖模型）
+# 1) 单元测试（26 项，不依赖模型）
 python -m unittest discover -s tests
 
 # 2) 首页可访问（应输出 200）
@@ -290,6 +290,10 @@ python -m watermark_remover a.jpg b.jpg -o "D:\out_dir"
 
 # 指定检测区域 / 导出掩码
 python -m watermark_remover photo.jpg --region 1467,1208,1706,1261 --save-mask mask.png
+
+# 水印不在右下角 / 位置不确定
+python -m watermark_remover photo.jpg --position top-left
+python -m watermark_remover photo.jpg --position anywhere
 ```
 
 完整参数见 `README.md`。
@@ -309,7 +313,7 @@ python -m watermark_remover photo.jpg --region 1467,1208,1706,1261 --save-mask m
 | 终端日志提示「LaMa 后端不可用，回退到 OpenCV」 | onnxruntime 未装或模型不可用；`pip install onnxruntime` 或手动放模型 |
 | 上传后等很久才有结果 | 首次请求正在下载/加载模型，属正常；之后每次仅数秒。可先看终端日志确认进度 |
 | 局域网其他机器打不开 | 用 `--host 0.0.0.0` 启动，并放行系统防火墙的对应端口 |
-| 水印没去干净或没检测到 | 调整区域：`--region x0,y0,x1,y1` / `--region-ratio 0.8,0.9,1,1`；或在命令行用 `--rect`/`--mask` 兜底（网页版支持页内「高级选项」填 region） |
+| 水印没去干净或没检测到 | 按水印位置选 `--position top-left` 等，或 `--position anywhere` 全图扫描（可能误伤图中其他白字）；也可用 `--region x0,y0,x1,y1` / `--region-ratio 0.8,0.9,1,1` 精确框选，或在命令行用 `--rect`/`--mask` 兜底（网页版在「高级选项 → 水印位置」选择或填自定义区域） |
 
 ---
 
