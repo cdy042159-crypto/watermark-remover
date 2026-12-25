@@ -1,4 +1,6 @@
 # watermark-remover
+界面：
+<img width="3840" height="1907" alt="image" src="https://github.com/user-attachments/assets/65ec73e2-d2e0-425d-89cd-84cd07ae3b06" />
 
 自动检测并去除图片中半透明白色文字水印（如「豆包AI生成」）的工具：默认聚焦右下角，也可选择其他角落或全图扫描，提供**命令行**和**网页版**两种用法。
 
